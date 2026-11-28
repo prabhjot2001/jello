@@ -21,13 +21,5 @@ export const SKIN_COLORS = [
   "#FFDAC1",
   "#C7CEEA",
   "#F3C4FB",
-  "#A0E7E5",
-  "#FFB7B2",
-  "#D5AAFF",
-  "#BDE0FE",
-  "#FAD2E1",
-  "#E4C1F9",
-  "#CDEAC0",
-  "#FFE5B4",
-  "#B2F7EF"
+  "#A0E7E5"
 ]
