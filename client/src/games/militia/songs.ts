@@ -31,7 +31,7 @@ const toSec = (v: number | string | undefined): number | undefined => {
   return parts.reduce((a, n) => a * 60 + n, 0);
 };
 
-export const SONGS: { id: string; title: string }[] = [
+export const SONGS: Song[] = [
   { id: "sajan", title: "Sajan" },
   { id: "soldier-soldier", title: "Soldier Soldier" },
   { id: "tera-naam-liya", title: "Tera Naam Liya" },
