@@ -32,7 +32,7 @@ const toSec = (v: number | string | undefined): number | undefined => {
 };
 
 export const SONGS: Song[] = [
-  { id: "sajan", title: "Sajan" },
+  { id: "sajan", title: "Sajan", vol: 0.8, speed: 1.5, startFrom: "", endAt: "" }
   { id: "soldier-soldier", title: "Soldier Soldier" },
   { id: "tera-naam-liya", title: "Tera Naam Liya" },
   { id: "kaanta-laga", title: "Kaanta Laga 🤣" },

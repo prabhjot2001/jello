@@ -35,6 +35,14 @@ const MINUTE_OPTIONS = [3, 5, 8, 12];
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, Number.isFinite(n) ? n : a));
 const finite = (n: unknown, fallback = 0) => (Number.isFinite(Number(n)) ? Number(n) : fallback);
+const shuffle = <T,>(a: T[]): T[] => {
+  const o = [...a];
+  for (let i = o.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [o[i], o[j]] = [o[j], o[i]];
+  }
+  return o;
+};
 const rnd = () => Math.floor(Math.random() * 100000);
 const mapSpec = (id: string) => MILITIA_MAPS.find((m) => m.id === id) ?? MILITIA_MAPS[0];
 const WEAPONS = new Set(["pistol", "smg", "shotgun", "sniper", "rocket", "grenade", "minigun", "flame"]);
@@ -135,7 +143,7 @@ export class MilitiaGame {
 
   private begin() {
     const spec = mapSpec(this.settings.map);
-    this.crates = spec.crates.map((weapon, id) => ({ id, weapon, taken: false, by: null, variant: rnd() }));
+    this.crates = shuffle(spec.crates).map((weapon, id) => ({ id, weapon, taken: false, by: null, variant: rnd() }));
     this.players.forEach((p, i) => {
       p.kills = 0;
       p.deaths = 0;
@@ -260,10 +268,13 @@ export class MilitiaGame {
     c.by = id;
     if (c.weapon === "health") p.hp = Math.min(MAX_HP, p.hp + 50);
     this.emitState();
+    const pool = mapSpec(this.settings.map).crates;
     this.later(CRATE_RESPAWN_MS, () => {
       c.taken = false;
       c.by = null;
       c.variant = rnd();
+      // new random contents so nobody can camp one spot
+      c.weapon = pool[Math.floor(Math.random() * pool.length)];
       this.emitState();
     });
   }

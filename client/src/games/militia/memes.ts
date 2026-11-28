@@ -15,7 +15,7 @@ export interface LoserMeme {
 }
 
 export const LOSER_MEMES: LoserMeme[] = [
-  { id: "grout-bhar-denge", img: "grout-bhar-denge.jpg", song: "grout-bhar-denge.mp3", caption: "Grout bhar denge! 😭" },
+  { id: "blehhh", img: "blehhh.jpg", song: "blehhh.mp3", caption: "Blehhhh... 😝" },
   // { id: "my-meme", img: "my-meme.jpg", song: "my-meme.mp3", caption: "Caption here 🤣" },
 ];
 

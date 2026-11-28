@@ -27,7 +27,7 @@ To replace a core sound with your own file, drop it in `client/public/sfx/` with
 **Songs** → `client/public/music/militia/<id>.mp3` (missing file = silent). Default: `sajan`.
 ids: sajan, gucci, fyn-shyt, sansoon-ki-mala, oye-hoye-kya-scene-hai, thalapathy-kacheri, sheesha, inaam, pink-lips, character-dheela, jeene-ke-chaar-din, dil-tujhe-de-di, chaliya-chaliya, chitiya-kaliya, kaanta-laga, tinku-jiya, ooo-laa-laa, dope-shope-modi, brown-rang-modi, sadi-gali-aaja-modi, tip-tip-barsa-pani, 90s-mashup, soldier-soldier, 90s-mashup-2, na-kajre-ki-dhar, tera-naam-liya, dilbar-dilbar
 
-**Loser memes** (`LOSER_MEMES` in `memes.ts`, add lines to extend): image → `client/public/stickers/militia/memes/<img>`, sound → `client/public/sfx/memes/<song>`. Default: `grout-bhar-denge.jpg` + `grout-bhar-denge.mp3`.
+**Loser memes** (`LOSER_MEMES` in `memes.ts`, add lines to extend): image → `client/public/stickers/militia/memes/<img>`, sound → `client/public/sfx/memes/<song>`. Default: `blehhh.jpg` (the blehh face) + `blehhh.mp3`.
 
 **Health items** (`HEALTH_ITEMS` in `items.ts`): `client/public/stickers/militia/crates/health/<id>.png` — snickers, horlicks, kinderjoy, dairymilk, bournvita, frooti, parleg, maggi, redbull, samosa. Falls back to `crates/health.png`, then ❤️.
 
