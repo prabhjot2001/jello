@@ -13,10 +13,16 @@ interface MapSpec extends MilitiaMapInfo {
 }
 
 export const MILITIA_MAPS: MapSpec[] = [
-  { id: "alley", name: "Cat Alley", emoji: "🐟", spawns: 6, crates: ["shotgun", "smg", "rocket", "sniper", "grenade", "smg"] },
-  { id: "roofs", name: "Rooftop Run", emoji: "🌆", spawns: 6, crates: ["sniper", "rocket", "shotgun", "smg", "grenade", "shotgun"] },
-  { id: "cave", name: "Yarn Cave", emoji: "🧶", spawns: 6, crates: ["rocket", "shotgun", "smg", "sniper", "grenade", "smg"] },
-  { id: "station", name: "Orbit Station", emoji: "🛰️", spawns: 6, crates: ["smg", "rocket", "sniper", "shotgun", "grenade", "rocket"] },
+  { id: "alley", name: "Cat Alley", emoji: "🐟", spawns: 6, crates: ["shotgun", "smg", "rocket", "sniper", "grenade", "smg", "health", "quad"] },
+  { id: "roofs", name: "Rooftop Run", emoji: "🌆", spawns: 6, crates: ["sniper", "rocket", "shotgun", "smg", "grenade", "shotgun", "health", "quad"] },
+  { id: "cave", name: "Yarn Cave", emoji: "🧶", spawns: 6, crates: ["rocket", "shotgun", "smg", "sniper", "grenade", "smg", "health", "quad"] },
+  { id: "station", name: "Orbit Station", emoji: "🛰️", spawns: 6, crates: ["smg", "rocket", "sniper", "shotgun", "grenade", "rocket", "health", "quad"] },
+  { id: "docks", name: "Neon Docks", emoji: "🌃", spawns: 6, crates: ["minigun", "rocket", "sniper", "shotgun", "grenade", "flame", "health", "quad"] },
+  { id: "islands", name: "Sky Islands", emoji: "☁️", spawns: 6, crates: ["sniper", "rocket", "shotgun", "minigun", "smg", "grenade", "health", "quad"] },
+  { id: "candy", name: "Candy Factory", emoji: "🍭", spawns: 6, crates: ["shotgun", "smg", "rocket", "flame", "minigun", "grenade", "health", "quad"] },
+  { id: "jurassic", name: "Jurassic Park", emoji: "🦖", spawns: 6, crates: ["minigun", "rocket", "sniper", "shotgun", "grenade", "flame", "health", "quad"] },
+  { id: "valley", name: "Flower Valley", emoji: "🌸", spawns: 6, crates: ["sniper", "rocket", "smg", "shotgun", "flame", "grenade", "health", "quad"] },
+  { id: "peak", name: "Frozen Peak", emoji: "🏔️", spawns: 6, crates: ["sniper", "rocket", "shotgun", "smg", "minigun", "grenade", "health", "quad"] },
 ];
 
 const COLORS = ["#FF8FB1", "#7FC8FF", "#FFD36B", "#9FE3C4", "#C9A7FF", "#FFA77F"];
@@ -29,8 +35,9 @@ const MINUTE_OPTIONS = [3, 5, 8, 12];
 
 const clamp = (n: number, a: number, b: number) => Math.min(b, Math.max(a, Number.isFinite(n) ? n : a));
 const finite = (n: unknown, fallback = 0) => (Number.isFinite(Number(n)) ? Number(n) : fallback);
+const rnd = () => Math.floor(Math.random() * 100000);
 const mapSpec = (id: string) => MILITIA_MAPS.find((m) => m.id === id) ?? MILITIA_MAPS[0];
-const WEAPONS = new Set(["pistol", "smg", "shotgun", "sniper", "rocket", "grenade"]);
+const WEAPONS = new Set(["pistol", "smg", "shotgun", "sniper", "rocket", "grenade", "minigun", "flame"]);
 
 export class MilitiaGame {
   private phase: MilitiaState["phase"] = "lobby";
@@ -40,6 +47,8 @@ export class MilitiaGame {
   private startAt = 0;
   private endsAt = 0;
   private winnerId: string | null = null;
+  private memeSeed = 0;
+  private song = { id: "sajan", sync: false, at: 0 };
   private timers: ReturnType<typeof setTimeout>[] = [];
   private lastHit = new Map<string, number>();
 
@@ -76,6 +85,8 @@ export class MilitiaGame {
       startAt: this.startAt,
       endsAt: this.endsAt,
       winnerId: this.winnerId,
+      memeSeed: this.memeSeed,
+      song: this.song,
     };
   }
 
@@ -100,9 +111,16 @@ export class MilitiaGame {
     this.emitState();
   }
 
+  setSong(id: string, p: { id?: string; sync?: boolean }) {
+    if (!this.player(id)) return;
+    if (typeof p.id === "string" && /^[a-z0-9-]{1,40}$/i.test(p.id)) this.song = { ...this.song, id: p.id, at: this.phase === "lobby" ? 0 : Date.now() };
+    if (typeof p.sync === "boolean") this.song = { ...this.song, sync: p.sync, at: this.phase === "lobby" ? 0 : Date.now() };
+    this.emitState();
+  }
+
   setColor(id: string, color: string) {
     const p = this.player(id);
-    if (!p || this.phase !== "lobby" || !COLORS.includes(color)) return;
+    if (!p || this.phase !== "lobby" || typeof color !== "string" || !/^#[0-9a-fA-F]{6}$/.test(color)) return;
     p.color = color;
     this.emitState();
   }
@@ -117,7 +135,7 @@ export class MilitiaGame {
 
   private begin() {
     const spec = mapSpec(this.settings.map);
-    this.crates = spec.crates.map((weapon, id) => ({ id, weapon, taken: false, by: null }));
+    this.crates = spec.crates.map((weapon, id) => ({ id, weapon, taken: false, by: null, variant: rnd() }));
     this.players.forEach((p, i) => {
       p.kills = 0;
       p.deaths = 0;
@@ -128,6 +146,7 @@ export class MilitiaGame {
     this.winnerId = null;
     this.phase = "countdown";
     this.startAt = Date.now() + COUNTDOWN_MS;
+    this.song = { ...this.song, at: this.startAt };
     this.endsAt = this.startAt + this.settings.minutes * 60_000;
     this.emitState();
     this.later(COUNTDOWN_MS, () => {
@@ -204,16 +223,47 @@ export class MilitiaGame {
     }
   }
 
+  /** standing in lava / thorns: the client reports it, the server rate-limits and applies the damage */
+  hazard(id: string) {
+    const v = this.player(id);
+    if (!v || !v.alive || this.phase !== "play") return;
+    const now = Date.now();
+    const key = `hazard>${id}`;
+    if (now - (this.lastHit.get(key) ?? 0) < 300) return;
+    this.lastHit.set(key, now);
+    const dmg = 9;
+    v.hp = Math.max(0, v.hp - dmg);
+    const killed = v.hp <= 0;
+    if (killed) {
+      v.alive = false;
+      v.deaths += 1;
+      v.respawnAt = now + RESPAWN_MS;
+    }
+    this.io.to(this.room.code).emit("militia:hit", { victim: v.id, attacker: v.id, hp: v.hp, dmg, killed, w: "hazard" });
+    if (killed) {
+      this.emitState();
+      this.later(RESPAWN_MS, () => {
+        if (this.phase !== "play") return;
+        v.hp = MAX_HP;
+        v.alive = true;
+        v.spawn = Math.floor(Math.random() * mapSpec(this.settings.map).spawns);
+        this.emitState();
+      });
+    }
+  }
+
   pickup(id: string, crateId: number) {
     const p = this.player(id);
     const c = this.crates[crateId];
     if (!p || !c || !p.alive || c.taken || this.phase !== "play") return;
     c.taken = true;
     c.by = id;
+    if (c.weapon === "health") p.hp = Math.min(MAX_HP, p.hp + 50);
     this.emitState();
     this.later(CRATE_RESPAWN_MS, () => {
       c.taken = false;
       c.by = null;
+      c.variant = rnd();
       this.emitState();
     });
   }
@@ -221,6 +271,7 @@ export class MilitiaGame {
   private finish() {
     if (this.phase === "over") return;
     this.phase = "over";
+    this.memeSeed = rnd();
     const sorted = [...this.players].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     this.winnerId = sorted[0] && (!sorted[1] || sorted[0].kills > sorted[1].kills) ? sorted[0].id : null;
     this.emitState();

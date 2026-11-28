@@ -4,16 +4,20 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { socket } from "@/socket";
 import { serverNow, syncClock } from "@/lib/clock";
-import { playSfx, startGameMusic, stopGameMusic } from "@/theme/sounds";
+import { playSfx, preloadSfx, stopGameMusic } from "@/theme/sounds";
+import { MILITIA_SFX_NAMES, msound, setJetSound, unlockAudio } from "./synth";
 import type { MilitiaFire, MilitiaHit, MilitiaPeer, MilitiaState } from "@/types";
 import { MilitiaWorld, type MilitiaInput } from "./engine";
 import {
-  drawHud, drawSticks, drawWorld, leftCentre, makeCamera, rightCentre, STICK_R, touchButtons,
+  drawHud, drawSticks, drawWorld, leftCentre, makeCamera, rightCentre, SKIN_COLORS, STICK_R, touchButtons,
   type StickState,
 } from "./render";
 import { WEAPONS } from "./weapons";
+import { DEFAULT_SONG, loadSong, playSong, saveSong, SONGS, stopSong } from "./songs";
+import { LOSER_MEMES, memeFor, playMemeSound, stopMemeSound } from "./memes";
+import { drawCharacterPreview } from "./render";
 
-const COLORS = ["#FF8FB1", "#7FC8FF", "#FFD36B", "#9FE3C4", "#C9A7FF", "#FFA77F"];
+const COLORS = SKIN_COLORS;
 const card = "rounded-3xl border-2 border-border bg-card p-6 shadow-[4px_4px_0_0_var(--border)]";
 const isTouch = () => typeof window !== "undefined" && ("ontouchstart" in window || navigator.maxTouchPoints > 0);
 
@@ -38,8 +42,13 @@ export default function CatMilitia({ myId }: { myId: string }) {
     return () => clearInterval(id);
   }, []);
   useEffect(() => {
-    startGameMusic("militia");
-    return () => stopGameMusic();
+    stopGameMusic();
+    preloadSfx(MILITIA_SFX_NAMES);
+    return () => {
+      stopSong();
+      stopMemeSound();
+      setJetSound(false);
+    };
   }, []);
 
   if (!state) {
@@ -47,6 +56,63 @@ export default function CatMilitia({ myId }: { myId: string }) {
   }
   if (state.phase === "lobby") return <Lobby state={state} myId={myId} />;
   return <Arena state={state} myId={myId} />;
+}
+
+export function SongPicker({ className = "", shared }: { className?: string; shared?: { on: boolean; song: string } }) {
+  const [local, setSong] = useState(loadSong());
+  const song = shared?.on ? shared.song : local;
+  return (
+    <select
+      aria-label="Chatpate gaane"
+      value={song}
+      className={`rounded-full border-2 border-border bg-card px-2 py-1 text-xs font-display ${className}`}
+      onChange={(e) => {
+        if (shared?.on) {
+          socket.emit("militia:song", { id: e.target.value });
+          e.target.blur();
+          return;
+        }
+        setSong(e.target.value);
+        saveSong(e.target.value);
+        e.target.blur();
+        // in the arena (inside the shell) switch right away; the lobby only stores the choice
+        if (document.body.dataset.militiaPlaying === "1") playSong(e.target.value);
+      }}
+    >
+      <option value="off">🔇 No song</option>
+      <optgroup label="Chatpate gaane 😋">
+        {SONGS.map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.title}
+            {s.id === DEFAULT_SONG ? " ⭐" : ""}
+          </option>
+        ))}
+      </optgroup>
+    </select>
+  );
+}
+
+export function CharacterPreview({ skin, active, onPick }: { skin: number; active: boolean; onPick: () => void }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const c = ref.current;
+    if (!c) return;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    const draw = () => drawCharacterPreview(ctx, c.width, c.height, skin, performance.now() / 1000);
+    draw();
+    const id = setInterval(draw, 300);
+    return () => clearInterval(id);
+  }, [skin]);
+  return (
+    <button
+      onClick={onPick}
+      className={`flex flex-col items-center rounded-2xl border-2 border-border p-2 transition ${active ? "bg-primary text-primary-foreground shadow-[3px_3px_0_0_var(--border)]" : "bg-card hover:bg-muted"}`}
+    >
+      <canvas ref={ref} width={90} height={90} className="h-[72px] w-[72px]" />
+      <span className="font-display text-xs">Character-{skin + 1}</span>
+    </button>
+  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -108,16 +174,22 @@ function Lobby({ state, myId }: { state: MilitiaState; myId: string }) {
 
       <Card className={card}>
         <h2 className="mb-3 font-display text-xl">Your cat</h2>
-        <div className="flex flex-wrap gap-3">
-          {COLORS.map((c) => (
-            <button
-              key={c}
-              aria-label={c}
-              onClick={() => socket.emit("militia:color", c)}
-              className={`h-10 w-10 rounded-full border-2 border-border transition ${me?.color === c ? "scale-110 shadow-[3px_3px_0_0_var(--border)]" : ""}`}
-              style={{ background: c }}
-            />
+        <div className="grid max-h-[22rem] grid-cols-3 gap-3 overflow-y-auto p-1 sm:grid-cols-6">
+          {COLORS.map((c, i) => (
+            <CharacterPreview key={c} skin={i} active={me?.color === c} onPick={() => socket.emit("militia:color", c)} />
           ))}
+        </div>
+        <div className="mt-4 flex items-center gap-2 text-sm">
+          <span className="text-muted-foreground">Music:</span>
+          <SongPicker shared={{ on: state.song.sync, song: state.song.id }} />
+          <label className="ml-2 flex cursor-pointer items-center gap-1 rounded-full border-2 border-border bg-card px-3 py-1 font-display text-xs">
+            <input
+              type="checkbox"
+              checked={state.song.sync}
+              onChange={(e) => socket.emit("militia:song", { sync: e.target.checked, id: e.target.checked ? loadSong() : undefined })}
+            />
+            🔗 Sync song with everyone
+          </label>
         </div>
       </Card>
 
@@ -130,6 +202,7 @@ function Lobby({ state, myId }: { state: MilitiaState; myId: string }) {
               <li>Left stick: run left/right, push up to fly with the jetpack</li>
               <li>Right stick: aim, push to the edge to shoot</li>
               <li>Buttons: 💣 grenade, 🔁 swap weapon, ⟳ reload</li>
+              <li>Crates: ❤️ heal, ✖2 double damage, plus new guns</li>
               <li>Play in landscape</li>
             </ul>
           </div>
@@ -139,6 +212,7 @@ function Lobby({ state, myId }: { state: MilitiaState; myId: string }) {
               <li>A / D run, W, Space or ↑ jetpack</li>
               <li>Mouse aims, hold left click to shoot</li>
               <li>Right click or G grenade, Q swap, R reload</li>
+              <li>Blue ▲ pads launch you, glowing rings are portals, ice is slippery</li>
             </ul>
           </div>
         </div>
@@ -149,7 +223,7 @@ function Lobby({ state, myId }: { state: MilitiaState; myId: string }) {
           {state.players.map((p) => (
             <span key={p.id} className="rounded-full border-2 border-border bg-card px-3 py-1">
               <span className="mr-1 inline-block h-3 w-3 rounded-full align-middle" style={{ background: p.color }} />
-              {p.name} {p.ready ? "✅" : "…"}
+              {p.name} · Character-{Math.max(0, COLORS.indexOf(p.color)) + 1} {p.ready ? "✅" : "…"}
             </span>
           ))}
         </div>
@@ -191,6 +265,28 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
   stateRef.current = state;
   const winner = state.players.find((p) => p.id === state.winnerId);
   const rotateHint = useRotateHint();
+  const meme = memeFor(state.memeSeed);
+  const [memeBroken, setMemeBroken] = useState(false);
+
+  // song starts together with the match and stops at the end
+  useEffect(() => {
+    if (state.phase === "play") {
+      document.body.dataset.militiaPlaying = "1";
+      if (state.song.sync) playSong(state.song.id, Math.max(0, serverNow() - state.song.at));
+      else playSong(loadSong());
+    } else {
+      delete document.body.dataset.militiaPlaying;
+      stopSong();
+    }
+    if (state.phase === "over" && state.winnerId) {
+      setMemeBroken(false);
+      playMemeSound(meme);
+    } else stopMemeSound();
+    return () => {
+      delete document.body.dataset.militiaPlaying;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.phase, state.startAt, state.song.sync, state.song.id, state.song.at]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -199,13 +295,24 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
     if (!ctx) return;
     const touch = isTouch();
     const feed: { text: string; at: number }[] = [];
+    const streak: { times: number[]; banner: { text: string; at: number } | null } = { times: [], banner: null };
+    let lastTick = -1;
+    let heartT = 0;
+    let camOffX = 0;
+    let camOffY = 0;
+    const unlock = () => unlockAudio();
+    window.addEventListener("pointerdown", unlock);
+    window.addEventListener("keydown", unlock);
     const nameOf = (id: string) => stateRef.current.players.find((p) => p.id === id)?.name ?? "?";
 
     const world = new MilitiaWorld(state.settings.map, myId, {
       fire: (f) => socket.emit("militia:fire", f),
       hit: (victim, dmg, w) => socket.emit("militia:hit", { victim, dmg, w }),
       pickup: (id) => socket.emit("militia:pickup", id),
-      sfx: (n) => playSfx(n),
+      hazard: () => socket.emit("militia:hazard"),
+      sfx: (n, x, y) =>
+        msound(n, x === undefined || y === undefined ? undefined : { x, y, lx: world.x, ly: world.y }),
+      jet: (on) => setJetSound(on),
     });
     world.applyPlayers(state.players);
     world.applyCrates(state.crates);
@@ -254,9 +361,10 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
       if (s.phase === "over") {
         world.alive = false;
         if (s.winnerId === myId) {
-          playSfx("win");
+          msound("win");
           confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-        } else if (s.winnerId) playSfx("lose");
+        } else if (s.winnerId) msound("lose");
+        setJetSound(false);
       }
     };
     const onPeer = (p: MilitiaPeer) => world.onPeer(p);
@@ -266,14 +374,24 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
         world.hp = h.hp;
         world.flash = 0.3;
         world.shake = Math.max(world.shake, 0.15);
-        playSfx("hit");
+        msound("hurt");
       } else {
         const peer = world.peers.get(h.victim);
         if (peer) peer.hp = h.hp;
       }
       if (h.killed) {
-        feed.push({ at: performance.now(), text: `${nameOf(h.attacker)} 🔫 ${nameOf(h.victim)}` });
-        if (h.attacker === myId) playSfx("correct");
+        feed.push({ at: performance.now(), text: h.w === "hazard" ? `${nameOf(h.victim)} 🔥 burned` : `${nameOf(h.attacker)} 🔫 ${nameOf(h.victim)}` });
+        if (h.attacker === myId && h.victim !== myId) {
+          const now2 = performance.now();
+          streak.times = streak.times.filter((x) => now2 - x < 6000);
+          streak.times.push(now2);
+          const n = streak.times.length;
+          msound("kill");
+          if (n >= 2) {
+            streak.banner = { text: n === 2 ? "DOUBLE KILL!" : n === 3 ? "TRIPLE KILL!" : n === 4 ? "MEGA KILL!" : "UNSTOPPABLE!", at: now2 };
+            setTimeout(() => msound("streak"), 180);
+          }
+        }
       }
     };
     socket.on("militia:state", onState);
@@ -396,7 +514,10 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
       if (c.keys.has("w") || c.keys.has("arrowup") || c.keys.has(" ")) input.jet = true;
       if (c.mouseDown) input.fire = true;
 
-      const cam = makeCamera(world, cw, ch, world.alive ? world.x : world.x, world.alive ? world.y : world.y);
+      const aiming = c.mouseX || c.mouseY || c.right ? 1 : 0;
+      camOffX += (Math.cos(c.aim) * 90 * aiming - camOffX) * Math.min(1, dt * 4);
+      camOffY += (Math.sin(c.aim) * 55 * aiming - camOffY) * Math.min(1, dt * 4);
+      const cam = makeCamera(world, cw, ch, world.x + camOffX, world.y + camOffY);
       // mouse aim in world space
       if (!touch || c.mouseDown || c.mouseX) {
         const wx = cam.x + c.mouseX / cam.scale;
@@ -418,6 +539,22 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
 
       world.step(dt, input, playing);
 
+      // countdown ticks, "fight!" and heartbeat
+      if (s.phase === "countdown") {
+        const n = Math.max(0, Math.ceil((s.startAt - serverNow()) / 1000));
+        if (n !== lastTick && n > 0) msound("tick");
+        lastTick = n;
+      } else if (lastTick > 0) {
+        lastTick = 0;
+        msound("go");
+        streak.banner = { text: "FIGHT!", at: now };
+      }
+      heartT -= dt;
+      if (playing && world.alive && world.hp <= 30 && heartT <= 0) {
+        msound("heartbeat");
+        heartT = 0.95;
+      }
+
       // ----- network
       sendAcc += dt;
       if (sendAcc >= 0.05 && world.alive && s.phase !== "lobby") {
@@ -427,7 +564,7 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
 
       // ----- draw
       const me = s.players.find((p) => p.id === myId);
-      const cam2 = makeCamera(world, cw, ch, world.x, world.y);
+      const cam2 = makeCamera(world, cw, ch, world.x + camOffX, world.y + camOffY);
       drawWorld(ctx, world, cw, ch, cam2, now / 1000, me?.color ?? "#FF8FB1", "You");
       const t = serverNow();
       drawHud(ctx, world, cw, ch, {
@@ -439,6 +576,8 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
         respawnIn: me && !me.alive ? Math.max(0, Math.ceil((me.respawnAt - t) / 1000)) : 0,
         touch,
         countdown: s.phase === "countdown" ? Math.max(0, Math.ceil((s.startAt - t) / 1000)) : 0,
+        banner: streak.banner,
+        quadLeft: world.quad,
       }, now);
       if (touch) drawSticks(ctx, cw, ch, c.left, c.right, aimMag);
     };
@@ -448,6 +587,9 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+      setJetSound(false);
       window.removeEventListener("resize", resize);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
@@ -468,6 +610,7 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
   return (
     <div className="relative h-full w-full select-none overflow-hidden bg-black">
       <canvas ref={canvasRef} className="h-full w-full touch-none" />
+      {state.phase !== "over" && <SongPicker shared={{ on: state.song.sync, song: state.song.id }} className="absolute right-24 top-2 z-[55] max-w-[150px] opacity-80" />}
       {rotateHint && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/70 p-8 text-center font-display text-xl text-white">
           Rotate your phone to landscape 📱↔️
@@ -476,7 +619,23 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
       {state.phase === "over" && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-4">
           <Card className={`${card} w-full max-w-md text-center`}>
-            <div className="text-5xl">{winner ? (winner.id === myId ? "🏆" : "😿") : "🤝"}</div>
+            {winner && LOSER_MEMES.length > 0 ? (
+              <div className="mb-2">
+                {memeBroken ? (
+                  <div className="text-6xl">😭</div>
+                ) : (
+                  <img
+                    src={`/stickers/militia/memes/${meme.img}`}
+                    alt={meme.caption}
+                    onError={() => setMemeBroken(true)}
+                    className="mx-auto max-h-40 rounded-xl border-2 border-border object-contain"
+                  />
+                )}
+                <div className="mt-1 font-display text-sm">{meme.caption}</div>
+              </div>
+            ) : (
+              <div className="text-5xl">{winner ? (winner.id === myId ? "🏆" : "😿") : "🤝"}</div>
+            )}
             <h2 className="mt-2 font-display text-2xl">
               {winner ? (winner.id === myId ? "You win!" : `${winner.name} wins!`) : "It's a tie!"}
             </h2>

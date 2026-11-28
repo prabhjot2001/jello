@@ -1,5 +1,7 @@
 import type { MilitiaCrate, MilitiaPeer, MilitiaPlayerState, MilitiaSnap } from "@/types";
 import { mapDef, type MilitiaMapDef, type Rect } from "./maps";
+import type { MSound } from "./synth";
+import { healthItem } from "./items";
 import { weaponDef, WEAPONS } from "./weapons";
 
 export const PW = 26;
@@ -40,6 +42,15 @@ export interface Proj {
   age: number;
   life: number;
   dmg: number;
+  tick?: number;
+}
+
+export interface Floater {
+  x: number;
+  y: number;
+  text: string;
+  color: string;
+  life: number;
 }
 
 export interface Particle {
@@ -58,7 +69,10 @@ export interface WorldHooks {
   fire: (f: { w: string; x: number; y: number; a: number; p: number }) => void;
   hit: (victim: string, dmg: number, w: string) => void;
   pickup: (crateId: number) => void;
-  sfx: (name: "mShot" | "mSmg" | "mShotgun" | "mSniper" | "mRocket" | "mBoom" | "mReload" | "mPick" | "mEmpty") => void;
+  hazard: () => void;
+  /** x,y = where it happened (for distance and stereo); omit for your own sounds */
+  sfx: (name: MSound, x?: number, y?: number) => void;
+  jet: (on: boolean) => void;
 }
 
 const overlap = (ax: number, ay: number, aw: number, ah: number, r: Rect) =>
@@ -89,6 +103,16 @@ export class MilitiaWorld {
   throwCd = 0;
   flash = 0;
   shake = 0;
+  quad = 0;
+  spin = 0;
+  onIce = false;
+  floaters: Floater[] = [];
+  private portalCd = 0;
+  private padCd = 0;
+  private hazardT = 0;
+  private stepT = 0;
+  private wasGrounded = false;
+  private wasJetting = false;
 
   peers = new Map<string, Peer>();
   proj: Proj[] = [];
@@ -131,7 +155,10 @@ export class MilitiaWorld {
     this.reloadT = 0;
     this.cooldown = 0.3;
     this.refill();
+    this.quad = 0;
+    this.spin = 0;
     this.burst(this.x, this.y, "#fff", 14, 220);
+    this.hooks.sfx("respawn");
   }
 
   die() {
@@ -139,6 +166,8 @@ export class MilitiaWorld {
     this.alive = false;
     this.burst(this.x, this.y, "#ff6b8b", 26, 380);
     this.shake = 0.35;
+    this.hooks.jet(false);
+    this.hooks.sfx("die");
   }
 
   applyPlayers(list: MilitiaPlayerState[]) {
@@ -164,13 +193,25 @@ export class MilitiaWorld {
     this.crates = list;
     for (const c of list) {
       const was = this.crateWasTaken.get(c.id) ?? false;
-      if (c.taken && !was && c.by === this.myId && this.alive) this.equipFromCrate(c.weapon);
+      if (c.taken && !was && c.by === this.myId && this.alive) this.equipFromCrate(c.weapon, c.variant);
       this.crateWasTaken.set(c.id, c.taken);
     }
   }
 
-  private equipFromCrate(id: string) {
-    this.hooks.sfx("mPick");
+  private equipFromCrate(id: string, variant: number) {
+    if (id === "health") {
+      this.hooks.sfx("heal");
+      this.burst(this.x, this.y, "#7be29b", 14, 200);
+      this.floaters.push({ x: this.x, y: this.y - 44, text: `+50 ${healthItem(variant).name}!`, color: "#7be29b", life: 1.4 });
+      return;
+    }
+    if (id === "quad") {
+      this.hooks.sfx("quad");
+      this.quad = 12;
+      this.burst(this.x, this.y, "#c9a7ff", 18, 260);
+      return;
+    }
+    this.hooks.sfx("pick");
     if (id === "grenade") {
       this.grenades = Math.min(6, this.grenades + 3);
       return;
@@ -207,14 +248,14 @@ export class MilitiaWorld {
     this.slot = 1 - this.slot;
     this.reloadT = 0;
     this.cooldown = Math.max(this.cooldown, 0.2);
-    this.hooks.sfx("mReload");
+    this.hooks.sfx("swap");
   }
 
   startReload() {
     const d = weaponDef(this.weapon);
     if (!this.alive || this.reloadT > 0 || this.ammo[this.weapon] >= d.mag) return;
     this.reloadT = d.reload;
-    this.hooks.sfx("mReload");
+    this.hooks.sfx("reload");
   }
 
   throwGrenade() {
@@ -224,6 +265,7 @@ export class MilitiaWorld {
     const mx = this.x + Math.cos(this.aim) * 26;
     const my = this.y - 6 + Math.sin(this.aim) * 26;
     this.spawnProj("grenade", true, this.myId, mx, my, this.aim, 0);
+    this.hooks.sfx("grenadeThrow");
     this.hooks.fire({ w: "grenade", x: mx, y: my, a: this.aim, p: 1 });
   }
 
@@ -237,12 +279,22 @@ export class MilitiaWorld {
   step(dt: number, input: MilitiaInput, playing: boolean) {
     this.flash = Math.max(0, this.flash - dt);
     this.shake = Math.max(0, this.shake - dt);
+    this.quad = Math.max(0, this.quad - dt);
+    this.portalCd -= dt;
+    this.padCd -= dt;
+    this.floaters.forEach((f) => {
+      f.life -= dt;
+      f.y -= 40 * dt;
+    });
+    this.floaters = this.floaters.filter((f) => f.life > 0);
     this.updatePeers(dt);
     this.updateProj(dt);
     this.updateParts(dt);
     this.askCrates(dt);
     if (!this.alive || !playing) {
       this.jetting = false;
+      if (this.wasJetting) this.hooks.jet(false);
+      this.wasJetting = false;
       return;
     }
     this.aim = input.aim;
@@ -250,7 +302,7 @@ export class MilitiaWorld {
 
     // horizontal movement
     const target = input.move * RUN;
-    const accel = this.grounded ? 3000 : 1700;
+    const accel = this.onIce && this.grounded ? 420 : this.grounded ? 3000 : 1700;
     if (this.vx < target) this.vx = Math.min(target, this.vx + accel * dt);
     else if (this.vx > target) this.vx = Math.max(target, this.vx - accel * dt);
 
@@ -267,8 +319,73 @@ export class MilitiaWorld {
     }
     this.vy = Math.min(MAX_FALL, this.vy + g * dt);
 
+    if (this.jetting !== this.wasJetting) {
+      this.hooks.jet(this.jetting);
+      this.wasJetting = this.jetting;
+    }
+
+    const prevVy = this.vy;
     this.moveBody(dt);
+    this.surfaceEffects(dt, prevVy);
     this.shooting(dt, input);
+  }
+
+  private surfaceEffects(dt: number, prevVy: number) {
+    const hh = PH / 2;
+    // ice under the feet?
+    this.onIce = this.grounded && this.map.ice.some((r) => overlap(this.x - PW / 2, this.y + hh, PW, 4, r));
+    // landing thud + footsteps
+    if (this.grounded && !this.wasGrounded && prevVy > 430) {
+      this.hooks.sfx("land");
+      this.burst(this.x, this.y + hh, "#ffffff", 5, 120);
+    }
+    this.wasGrounded = this.grounded;
+    this.stepT -= dt;
+    if (this.grounded && Math.abs(this.vx) > 130 && this.stepT <= 0) {
+      this.hooks.sfx("step");
+      this.stepT = this.onIce ? 0.45 : 0.28;
+    }
+    // lava / thorns
+    if (this.map.hazards.some((r) => overlap(this.x - PW / 2, this.y - hh, PW, PH, r))) {
+      this.hazardT -= dt;
+      if (this.hazardT <= 0) {
+        this.hazardT = 0.3;
+        this.hooks.hazard();
+        this.burst(this.x, this.y + hh, this.map.hazardKind === "thorns" ? "#7bd66b" : "#ff8a3d", 6, 180);
+      }
+      if (this.vy > 0) this.vy *= 0.9;
+    } else this.hazardT = 0;
+    // jump pads
+    if (this.padCd <= 0) {
+      for (const [px, py, pw, power] of this.map.pads) {
+        const feet = this.y + hh;
+        if (Math.abs(this.x - px) < pw / 2 + 8 && feet >= py - 8 && feet <= py + 14 && this.vy >= -40) {
+          this.vy = -power;
+          this.grounded = false;
+          this.padCd = 0.3;
+          this.hooks.sfx("pad");
+          this.burst(this.x, py, "#7FE3FF", 12, 220);
+          this.shake = Math.max(this.shake, 0.1);
+          break;
+        }
+      }
+    }
+    // portals
+    if (this.portalCd <= 0) {
+      for (const [x1, y1, x2, y2] of this.map.portals) {
+        const a = Math.hypot(this.x - x1, this.y - y1) < 34;
+        const b = !a && Math.hypot(this.x - x2, this.y - y2) < 34;
+        if (a || b) {
+          this.burst(this.x, this.y, "#c9a7ff", 16, 260);
+          this.x = a ? x2 : x1;
+          this.y = (a ? y2 : y1) + 12;
+          this.portalCd = 1.0;
+          this.hooks.sfx("portal");
+          this.burst(this.x, this.y, "#c9a7ff", 16, 260);
+          break;
+        }
+      }
+    }
   }
 
   private moveBody(dt: number) {
@@ -305,18 +422,23 @@ export class MilitiaWorld {
     const d = weaponDef(this.weapon);
     if (this.reloadT > 0) {
       this.reloadT -= dt;
-      if (this.reloadT <= 0) this.ammo[this.weapon] = d.mag;
+      if (this.reloadT <= 0) {
+        this.ammo[this.weapon] = d.mag;
+        this.hooks.sfx("reloadDone");
+      }
     }
+    // minigun spins up while the trigger is held
+    this.spin = this.weapon === "minigun" && input.fire ? Math.min(1, this.spin + dt / 0.7) : Math.max(0, this.spin - dt * 2);
     const pressed = input.fire && !this.lastFireHeld;
     this.lastFireHeld = input.fire;
     if (!input.fire || this.cooldown > 0 || this.reloadT > 0) return;
     if (this.ammo[this.weapon] <= 0) {
-      if (pressed) this.hooks.sfx("mEmpty");
+      if (pressed) this.hooks.sfx("empty");
       this.startReload();
       return;
     }
     this.ammo[this.weapon] -= 1;
-    this.cooldown = 1 / d.rate;
+    this.cooldown = 1 / (d.id === "minigun" ? d.rate * (0.25 + 0.75 * this.spin) : d.rate);
     const mx = this.x + Math.cos(this.aim) * 28;
     const my = this.y - 4 + Math.sin(this.aim) * 28;
     for (let i = 0; i < d.pellets; i++) {
@@ -324,16 +446,25 @@ export class MilitiaWorld {
       this.spawnProj(d.id, true, this.myId, mx, my, a, 0);
     }
     this.hooks.fire({ w: d.id, x: mx, y: my, a: this.aim, p: 0 });
-    this.fireFx(d.id, mx, my, this.aim);
+    this.fireFx(d.id, mx, my, this.aim, true);
     // recoil
     this.vx -= Math.cos(this.aim) * d.recoil;
     if (!this.grounded) this.vy -= Math.sin(this.aim) * d.recoil * 0.6;
     if (this.ammo[this.weapon] <= 0) this.startReload();
   }
 
-  private fireFx(id: string, x: number, y: number, a: number) {
-    const snd = id === "smg" ? "mSmg" : id === "shotgun" ? "mShotgun" : id === "sniper" ? "mSniper" : id === "rocket" ? "mRocket" : "mShot";
-    this.hooks.sfx(snd);
+  private fireFx(id: string, x: number, y: number, a: number, mine: boolean) {
+    const remote = !mine;
+    const snd: MSound = id === "grenade" ? "grenadeThrow" : (id as MSound);
+    if (remote) this.hooks.sfx(snd, x, y);
+    else this.hooks.sfx(snd);
+    if (mine && id !== "flame" && id !== "rocket" && id !== "sniper") {
+      // spent brass
+      this.parts.push({
+        x, y, vx: -Math.cos(a) * 60 + (Math.random() - 0.5) * 80, vy: -160 - Math.random() * 100, life: 0.6, max: 0.6,
+        size: 3, color: "#E8C55B", grav: 900,
+      });
+    }
     for (let i = 0; i < 3; i++) {
       this.parts.push({
         x, y, vx: Math.cos(a) * 200 + (Math.random() - 0.5) * 120, vy: Math.sin(a) * 200 + (Math.random() - 0.5) * 120,
@@ -347,7 +478,7 @@ export class MilitiaWorld {
     const d = weaponDef(f.w);
     if (f.w === "grenade") this.spawnProj("grenade", false, f.id, f.x, f.y, f.a, 0);
     else for (let i = 0; i < d.pellets; i++) this.spawnProj(d.id, false, f.id, f.x, f.y, f.a + (Math.random() - 0.5) * 2 * d.spread, 0);
-    this.fireFx(f.w, f.x, f.y, f.a);
+    this.fireFx(f.w, f.x, f.y, f.a, false);
   }
 
   private spawnProj(w: string, mine: boolean, owner: string, x: number, y: number, a: number, extra: number) {
@@ -375,6 +506,14 @@ export class MilitiaWorld {
       }
       if (p.w === "grenade") {
         this.stepGrenade(p, dt);
+        const left = p.life - p.age;
+        if (left < 0.9) {
+          const n = Math.floor(left * 9);
+          if (n !== p.tick) {
+            p.tick = n;
+            this.hooks.sfx("beep", p.x, p.y);
+          }
+        }
         keep.push(p);
         continue;
       }
@@ -399,7 +538,7 @@ export class MilitiaWorld {
             if (Math.abs(p.x - peer.rx) < PW / 2 + 5 && Math.abs(p.y - peer.ry) < PH / 2 + 5) {
               if (d.splash) this.explode(p, p.x, p.y);
               else {
-                this.hooks.hit(peer.id, p.dmg, p.w);
+                this.deal(peer, p.dmg, p.w);
                 this.blood(p.x, p.y);
               }
               dead = true;
@@ -417,16 +556,25 @@ export class MilitiaWorld {
     this.proj = keep;
   }
 
+  private deal(peer: Peer, dmg: number, w: string) {
+    const total = Math.round(dmg * (this.quad > 0 ? 2 : 1));
+    this.hooks.hit(peer.id, total, w);
+    this.hooks.sfx("hitMark");
+    this.floaters.push({ x: peer.rx + (Math.random() - 0.5) * 16, y: peer.ry - 26, text: `-${total}`, color: this.quad > 0 ? "#c9a7ff" : "#fff", life: 0.8 });
+  }
+
   private stepGrenade(p: Proj, dt: number) {
     p.vy = Math.min(MAX_FALL * 1.2, p.vy + GRAVITY * this.map.gravity * dt);
     p.x += p.vx * dt;
     if (this.solidsHit(p.x - 5, p.y - 5, 10, 10)) {
       p.x -= p.vx * dt;
       p.vx *= -0.5;
+      this.hooks.sfx("grenadeBounce", p.x, p.y);
     }
     p.y += p.vy * dt;
     if (this.solidsHit(p.x - 5, p.y - 5, 10, 10)) {
       p.y -= p.vy * dt;
+      if (Math.abs(p.vy) > 120) this.hooks.sfx("grenadeBounce", p.x, p.y);
       p.vy *= -0.45;
       p.vx *= 0.8;
       if (Math.abs(p.vy) < 40) p.vy = 0;
@@ -435,7 +583,7 @@ export class MilitiaWorld {
 
   private explode(p: Proj, x: number, y: number) {
     const d = weaponDef(p.w);
-    this.hooks.sfx("mBoom");
+    this.hooks.sfx("boom", x, y);
     this.burst(x, y, "#FFB04D", 30, 420);
     this.burst(x, y, "#FF6B6B", 14, 260);
     this.shake = Math.max(this.shake, 0.3);
@@ -457,7 +605,7 @@ export class MilitiaWorld {
         const dist = Math.hypot(peer.rx - x, peer.ry - y);
         if (dist < d.splash + 14) {
           const dmg = Math.max(8, Math.round(d.dmg * (1 - dist / (d.splash + 14))));
-          this.hooks.hit(peer.id, dmg, p.w);
+          this.deal(peer, dmg, p.w);
         }
       }
     }

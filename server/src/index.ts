@@ -23,6 +23,7 @@ import { applySettings } from "./games/movieSettings.js";
 import { getKartGame, startKartGame, stopKartGame } from "./games/kartRace.js";
 import { getTootGame, startTootGame, stopTootGame } from "./games/tootRaft.js";
 import { getTankGame, startTankGame, stopTankGame } from "./games/tankDuel.js";
+import { getBomberGame, startBomberGame, stopBomberGame } from "./games/bomber.js";
 import { getMilitiaGame, startMilitiaGame, stopMilitiaGame } from "./games/militia.js";
 import { limitsFor } from "./games/limits.js";
 
@@ -63,7 +64,8 @@ io.on("connection", (socket) => {
       stopKartGame(room.code);
       stopTootGame(room.code);
       stopTankGame(room.code);
-    stopMilitiaGame(room.code);
+      stopMilitiaGame(room.code);
+      stopBomberGame(room.code);
       socket.leave(room.code);
       broadcast(room);
     }
@@ -140,6 +142,7 @@ io.on("connection", (socket) => {
     if (room.gameId === "toot-raft") startTootGame(io, room);
     if (room.gameId === "tank-duel") startTankGame(io, room);
     if (room.gameId === "cat-militia") startMilitiaGame(io, room);
+    if (room.gameId === "cat-bomber") startBomberGame(io, room);
   });
 
   socket.on("room:back", () => {
@@ -150,6 +153,7 @@ io.on("connection", (socket) => {
     stopTootGame(room.code);
     stopTankGame(room.code);
     stopMilitiaGame(room.code);
+    stopBomberGame(room.code);
     room.phase = "lobby";
     room.players.forEach((p) => (p.ready = false));
     broadcast(room);
@@ -229,6 +233,22 @@ io.on("connection", (socket) => {
   socket.on("toot:reset", () => toot()?.voteReset(socket.id));
   socket.on("toot:custom", (m) => toot()?.setCustom(socket.id, m));
 
+  /* ----- cat bomber ----- */
+  const bomber = () => {
+    const room = getRoom(socket.id);
+    return room ? getBomberGame(room.code) : undefined;
+  };
+  socket.on("bomber:request-state", () => {
+    const g = bomber();
+    if (g) socket.emit("bomber:state", g.publicState());
+  });
+  socket.on("bomber:settings", (p) => bomber()?.setSettings(socket.id, p ?? {}));
+  socket.on("bomber:color", (c) => bomber()?.setColor(socket.id, String(c)));
+  socket.on("bomber:ready", (r) => bomber()?.setReady(socket.id, !!r));
+  socket.on("bomber:input", (d) => bomber()?.input(socket.id, Number(d?.dx), Number(d?.dy)));
+  socket.on("bomber:bomb", () => bomber()?.placeBomb(socket.id));
+  socket.on("bomber:again", () => bomber()?.again());
+
   /* ----- cat militia ----- */
   const militia = () => {
     const room = getRoom(socket.id);
@@ -244,6 +264,8 @@ io.on("connection", (socket) => {
   socket.on("militia:update", (snap) => militia()?.relay(socket.id, snap));
   socket.on("militia:fire", (f) => militia()?.fire(socket.id, f));
   socket.on("militia:hit", (h) => militia()?.hit(socket.id, h));
+  socket.on("militia:song", (p) => militia()?.setSong(socket.id, p ?? {}));
+  socket.on("militia:hazard", () => militia()?.hazard(socket.id));
   socket.on("militia:pickup", (id) => militia()?.pickup(socket.id, Number(id)));
   socket.on("militia:again", () => militia()?.again());
 

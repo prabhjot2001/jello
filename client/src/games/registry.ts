@@ -8,7 +8,8 @@ export type GameId =
   | "kart-race"
   | "toot-raft"
   | "tank-duel"
-  | "cat-militia";
+  | "cat-militia"
+  | "cat-bomber";
 
 export interface GameInfo {
   id: GameId;
@@ -49,6 +50,8 @@ export const GAMES: GameInfo[] = [
   },
   { id: "cat-militia", title: "Cat Militia", emoji: "🔫", kind: "Action", status: "live",
     tagline: "Jetpack deathmatch. Aim, shoot, grab crates and out-fly your friends." },
+  { id: "cat-bomber", title: "Cat Bomber", emoji: "💣", kind: "Action", status: "live",
+    tagline: "Drop bombs, blast blocks, grab power-ups and be the last cat standing." },
   { id: "tank-duel", title: "Cat Tanks", emoji: "🎯", kind: "Action", status: "live",
     tagline: "A turn-based artillery duel. Pick weapons, aim, fire and flatten your rival's tank." },
   // {

@@ -16,6 +16,7 @@ import KartRace from "@/games/kart/KartRace";
 import TootRaft from "@/games/toot/TootRaft";
 import TankDuel from "@/games/tanks/TankDuel";
 import CatMilitia from "@/games/militia/CatMilitia";
+import CatBomber from "@/games/bomber/CatBomber";
 import { GameShell } from "@/components/GameShell";
 
 const stickerCard =
@@ -93,6 +94,7 @@ function LobbyInner({ code }: { code: string }) {
     if (room.gameId === "toot-raft") return inGame(<TootRaft myId={myId} />);
     if (room.gameId === "tank-duel") return inGame(<TankDuel myId={myId} />);
     if (room.gameId === "cat-militia") return inGame(<CatMilitia myId={myId} />);
+    if (room.gameId === "cat-bomber") return inGame(<CatBomber myId={myId} />);
     return (
       <div className="mx-auto flex min-h-screen max-w-md flex-col items-center justify-center gap-4 px-4 text-center">
         <div className="text-6xl">{game?.emoji}</div>

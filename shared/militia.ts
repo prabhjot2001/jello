@@ -28,6 +28,8 @@ export interface MilitiaCrate {
   weapon: string;
   taken: boolean;
   by: string | null;
+  /** random number picked by the server each time the crate respawns (selects the health item picture) */
+  variant: number;
 }
 
 export interface MilitiaState {
@@ -39,6 +41,10 @@ export interface MilitiaState {
   startAt: number;
   endsAt: number;
   winnerId: string | null;
+  /** random number picked when a match ends (selects the loser meme, same for everyone) */
+  memeSeed: number;
+  /** shared song: when sync is on everybody plays this one, in time with each other */
+  song: { id: string; sync: boolean; at: number };
 }
 
 /** What each client broadcasts about its own body, ~20 times a second. */

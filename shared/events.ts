@@ -13,6 +13,7 @@ import type {
   KartState,
 } from "./kart.js";
 import type { TootCustomMap, TootEvent, TootInput, TootPick, TootSnapshot, TootState } from "./toot.js";
+import type { BomberFx, BomberSettings, BomberState } from "./bomber.js";
 import type { MilitiaFire, MilitiaHit, MilitiaPeer, MilitiaSettings, MilitiaSnap, MilitiaState } from "./militia.js";
 import type { TankAim, TankPick, TankSettings, TankShot, TanksState, TankTerrain } from "./tanks.js";
 
@@ -58,6 +59,13 @@ export interface ClientToServer {
   "toot:right": () => void;
   "toot:reset": () => void;
   "toot:custom": (m: TootCustomMap) => void;
+  "bomber:request-state": () => void;
+  "bomber:settings": (patch: Partial<BomberSettings>) => void;
+  "bomber:color": (color: string) => void;
+  "bomber:ready": (ready: boolean) => void;
+  "bomber:input": (dir: { dx: number; dy: number }) => void;
+  "bomber:bomb": () => void;
+  "bomber:again": () => void;
   "militia:request-state": () => void;
   "militia:settings": (patch: Partial<MilitiaSettings>) => void;
   "militia:color": (color: string) => void;
@@ -65,7 +73,9 @@ export interface ClientToServer {
   "militia:update": (snap: MilitiaSnap) => void;
   "militia:fire": (f: Omit<MilitiaFire, "id">) => void;
   "militia:hit": (h: { victim: string; dmg: number; w: string }) => void;
+  "militia:song": (p: { id?: string; sync?: boolean }) => void;
   "militia:pickup": (crateId: number) => void;
+  "militia:hazard": () => void;
   "militia:again": () => void;
   "movie:history": (ids: string[]) => void;
   "tanks:request-state": () => void;
@@ -99,6 +109,8 @@ export interface ClientToServer {
 }
 
 export interface ServerToClient {
+  "bomber:state": (s: BomberState) => void;
+  "bomber:fx": (f: BomberFx) => void;
   "militia:state": (s: MilitiaState) => void;
   "militia:peer": (p: MilitiaPeer) => void;
   "militia:fire": (f: MilitiaFire) => void;

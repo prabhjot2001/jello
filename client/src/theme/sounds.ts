@@ -43,7 +43,7 @@ export const SFX = {
   tFire:    ["tank-fire-1.mp3", "tank-fire-2.mp3"],
   // cat militia
   mShot:    ["mil-pistol-1.mp3"],
-  mSmg:     ["mil-smg-1.wav"],
+  mSmg:     ["mil-smg-1.mp3"],
   mShotgun: ["mil-shotgun-1.mp3"],
   mSniper:  ["mil-sniper-1.mp3"],
   mRocket:  ["mil-rocket-1.mp3"],
@@ -103,6 +103,11 @@ export function playSfx(name: SfxName, volumeMul = 1) {
   const h = load(file);
   h.volume(Math.min(1, (VOLUME[name] ?? 0.7) * volumeMul));
   h.play();
+}
+
+/** true when at least one file of this category has loaded (used to fall back to built-in sounds) */
+export function sfxReady(name: SfxName): boolean {
+  return (SFX[name] as readonly string[]).some((f) => cache.get(f)?.state() === "loaded");
 }
 
 /** Loads sounds in advance so the first jump or crash has no delay. Pass names to load only some. */
