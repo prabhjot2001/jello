@@ -2,6 +2,8 @@ export interface MilitiaSettings {
   map: string;
   kills: number; // kills needed to win
   minutes: number; // match length
+  /** partner mode: players team up against a demon instead of fighting each other */
+  coop: boolean;
 }
 
 export interface MilitiaMapInfo {
@@ -45,6 +47,39 @@ export interface MilitiaState {
   memeSeed: number;
   /** shared song: when sync is on everybody plays this one, in time with each other */
   song: { id: string; sync: boolean; at: number };
+  /** partner mode boss (null in deathmatch). hp is authoritative here; the host client runs its AI */
+  boss: MilitiaBoss | null;
+  coopResult: "win" | "lose" | null;
+}
+
+export interface MilitiaBoss {
+  kind: string;
+  hp: number;
+  max: number;
+  hostId: string;
+}
+
+export interface BossSnap {
+  x: number;
+  y: number;
+  face: number;
+  dash: boolean;
+}
+
+export interface BossEvent {
+  id: number;
+  move: string;
+  /** boss position when the move started */
+  x: number;
+  y: number;
+  /** locked target / destination */
+  tx: number;
+  ty: number;
+  /** angle towards the target */
+  a: number;
+  seed: number;
+  /** 1 when enraged */
+  hot: number;
 }
 
 /** What each client broadcasts about its own body, ~20 times a second. */

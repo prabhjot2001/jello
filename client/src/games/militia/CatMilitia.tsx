@@ -6,16 +6,17 @@ import { socket } from "@/socket";
 import { serverNow, syncClock } from "@/lib/clock";
 import { playSfx, preloadSfx, stopGameMusic } from "@/theme/sounds";
 import { MILITIA_SFX_NAMES, msound, setJetSound, unlockAudio } from "./synth";
-import type { MilitiaFire, MilitiaHit, MilitiaPeer, MilitiaState } from "@/types";
+import type { BossEvent, BossSnap, MilitiaFire, MilitiaHit, MilitiaPeer, MilitiaState } from "@/types";
 import { MilitiaWorld, type MilitiaInput } from "./engine";
 import {
-  drawHud, drawSticks, drawWorld, leftCentre, makeCamera, rightCentre, SKIN_COLORS, STICK_R, touchButtons,
+  drawBossBar, drawHud, drawSticks, drawWorld, leftCentre, makeCamera, rightCentre, SKIN_COLORS, STICK_R, touchButtons,
   type StickState,
 } from "./render";
 import { WEAPONS } from "./weapons";
 import { DEFAULT_SONG, loadSong, playSong, saveSong, SONGS, stopSong } from "./songs";
 import { LOSER_MEMES, memeFor, playMemeSound, stopMemeSound } from "./memes";
 import { drawCharacterPreview } from "./render";
+import { DEMONS, MAP_DEMON } from "./demons";
 
 const COLORS = SKIN_COLORS;
 const card = "rounded-3xl border-2 border-border bg-card p-6 shadow-[4px_4px_0_0_var(--border)]";
@@ -132,6 +133,27 @@ function Lobby({ state, myId }: { state: MilitiaState; myId: string }) {
       </p>
 
       <Card className={card}>
+        <label className="flex cursor-pointer items-center gap-3">
+          <input type="checkbox" className="h-5 w-5" checked={s.coop} onChange={(e) => socket.emit("militia:settings", { coop: e.target.checked })} />
+          <span>
+            <span className="font-display text-xl">🤝 Partner mode</span>
+            <span className="block text-sm text-muted-foreground">
+              No fighting each other. Team up and take down the demon of the map!
+            </span>
+          </span>
+        </label>
+        {s.coop && (
+          <div className="mt-3 rounded-2xl border-2 border-border bg-muted p-3 text-sm">
+            <div className="font-display">
+              {DEMONS[MAP_DEMON[s.map]]?.emoji} {DEMONS[MAP_DEMON[s.map]]?.name}
+            </div>
+            <div className="text-muted-foreground">Power: {DEMONS[MAP_DEMON[s.map]]?.power}</div>
+            <div className="mt-1 text-muted-foreground">Dodge its attacks, shoot it down before the timer ends. If you both die at the same time, the demon wins. Each map has a different demon.</div>
+          </div>
+        )}
+      </Card>
+
+      <Card className={card}>
         <h2 className="mb-3 font-display text-xl">Map</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {state.maps.map((m) => (
@@ -149,6 +171,7 @@ function Lobby({ state, myId }: { state: MilitiaState; myId: string }) {
           ))}
         </div>
         <div className="mt-4 flex flex-wrap gap-x-8 gap-y-3">
+          {!s.coop && (
           <div>
             <div className="mb-1 text-sm text-muted-foreground">Kills to win</div>
             <div className="flex flex-wrap gap-2">
@@ -159,8 +182,9 @@ function Lobby({ state, myId }: { state: MilitiaState; myId: string }) {
               ))}
             </div>
           </div>
+          )}
           <div>
-            <div className="mb-1 text-sm text-muted-foreground">Match length</div>
+            <div className="mb-1 text-sm text-muted-foreground">{s.coop ? "Time limit" : "Match length"}</div>
             <div className="flex flex-wrap gap-2">
               {[3, 5, 8, 12].map((m) => (
                 <button key={m} className={pill(s.minutes === m)} onClick={() => socket.emit("militia:settings", { minutes: m })}>
@@ -264,6 +288,8 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
   const stateRef = useRef(state);
   stateRef.current = state;
   const winner = state.players.find((p) => p.id === state.winnerId);
+  const coop = !!state.boss;
+  const coopWin = state.coopResult === "win";
   const rotateHint = useRotateHint();
   const meme = memeFor(state.memeSeed);
   const [memeBroken, setMemeBroken] = useState(false);
@@ -278,7 +304,7 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
       delete document.body.dataset.militiaPlaying;
       stopSong();
     }
-    if (state.phase === "over" && state.winnerId) {
+    if (state.phase === "over" && (state.coopResult ? state.coopResult === "lose" : state.winnerId)) {
       setMemeBroken(false);
       playMemeSound(meme);
     } else stopMemeSound();
@@ -303,19 +329,23 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
     const unlock = () => unlockAudio();
     window.addEventListener("pointerdown", unlock);
     window.addEventListener("keydown", unlock);
-    const nameOf = (id: string) => stateRef.current.players.find((p) => p.id === id)?.name ?? "?";
+    const nameOf = (id: string) => (id === "boss" ? "Demon" : stateRef.current.players.find((p) => p.id === id)?.name ?? "?");
 
     const world = new MilitiaWorld(state.settings.map, myId, {
       fire: (f) => socket.emit("militia:fire", f),
       hit: (victim, dmg, w) => socket.emit("militia:hit", { victim, dmg, w }),
       pickup: (id) => socket.emit("militia:pickup", id),
       hazard: () => socket.emit("militia:hazard"),
+      bossDamage: (dmg) => socket.emit("militia:bossdmg", dmg),
+      bossEvent: (ev) => socket.emit("militia:bossev", ev),
+      bossSnap: (sn) => socket.emit("militia:bosssnap", sn),
       sfx: (n, x, y) =>
         msound(n, x === undefined || y === undefined ? undefined : { x, y, lx: world.x, ly: world.y }),
       jet: (on) => setJetSound(on),
     });
     world.applyPlayers(state.players);
     world.applyCrates(state.crates);
+    if (state.boss) world.setBoss(state.boss.kind, state.boss.hp, state.boss.max, state.boss.hostId === myId);
 
     const c: Controls = {
       keys: new Set(), mouseX: 0, mouseY: 0, mouseDown: false, mouseGrenade: false,
@@ -345,6 +375,7 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
     const onState = (s: MilitiaState) => {
       world.applyPlayers(s.players);
       world.applyCrates(s.crates);
+      if (s.boss) world.setBoss(s.boss.kind, s.boss.hp, s.boss.max, s.boss.hostId === myId);
       const me = s.players.find((p) => p.id === myId);
       if (!me) return;
       if (s.phase === "countdown" && lastPhase !== "countdown") {
@@ -360,16 +391,23 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
       world.hp = me.hp;
       if (s.phase === "over") {
         world.alive = false;
-        if (s.winnerId === myId) {
+        if (s.coopResult === "win" || (!s.coopResult && s.winnerId === myId)) {
           msound("win");
-          confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-        } else if (s.winnerId) msound("lose");
+          confetti({ particleCount: 160, spread: 90, origin: { y: 0.6 } });
+        } else if (s.coopResult === "lose" || s.winnerId) msound("lose");
         setJetSound(false);
       }
     };
     const onPeer = (p: MilitiaPeer) => world.onPeer(p);
     const onFire = (f: MilitiaFire) => world.onRemoteFire(f);
+    const onBossSnap = (sn: BossSnap) => world.onBossSnap(sn);
+    const onBossEv = (ev: BossEvent) => world.onBossEvent(ev);
     const onHit = (h: MilitiaHit) => {
+      if (h.victim === "boss") {
+        if (world.boss) world.boss.hp = h.hp;
+        if (h.killed) feed.push({ at: performance.now(), text: "💀 Demon defeated!" });
+        return;
+      }
       if (h.victim === myId) {
         world.hp = h.hp;
         world.flash = 0.3;
@@ -380,7 +418,7 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
         if (peer) peer.hp = h.hp;
       }
       if (h.killed) {
-        feed.push({ at: performance.now(), text: h.w === "hazard" ? `${nameOf(h.victim)} 🔥 burned` : `${nameOf(h.attacker)} 🔫 ${nameOf(h.victim)}` });
+        feed.push({ at: performance.now(), text: h.w === "hazard" ? `${nameOf(h.victim)} 🔥 burned` : h.attacker === "boss" ? `${nameOf(h.victim)} 😈 eaten` : `${nameOf(h.attacker)} 🔫 ${nameOf(h.victim)}` });
         if (h.attacker === myId && h.victim !== myId) {
           const now2 = performance.now();
           streak.times = streak.times.filter((x) => now2 - x < 6000);
@@ -398,6 +436,8 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
     socket.on("militia:peer", onPeer);
     socket.on("militia:fire", onFire);
     socket.on("militia:hit", onHit);
+    socket.on("militia:bosssnap", onBossSnap);
+    socket.on("militia:bossev", onBossEv);
     // the arena can mount after the countdown began
     {
       const me = state.players.find((p) => p.id === myId);
@@ -578,7 +618,9 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
         countdown: s.phase === "countdown" ? Math.max(0, Math.ceil((s.startAt - t) / 1000)) : 0,
         banner: streak.banner,
         quadLeft: world.quad,
+        coop: !!s.boss,
       }, now);
+      drawBossBar(ctx, world, cw);
       if (touch) drawSticks(ctx, cw, ch, c.left, c.right, aimMag);
     };
     raf = requestAnimationFrame(loop);
@@ -602,6 +644,8 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
       socket.off("militia:peer", onPeer);
       socket.off("militia:fire", onFire);
       socket.off("militia:hit", onHit);
+      socket.off("militia:bosssnap", onBossSnap);
+      socket.off("militia:bossev", onBossEv);
     };
     // the arena is rebuilt only when a new match starts
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -619,7 +663,7 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
       {state.phase === "over" && (
         <div className="absolute inset-0 flex items-center justify-center bg-black/60 p-4">
           <Card className={`${card} w-full max-w-md text-center`}>
-            {winner && LOSER_MEMES.length > 0 ? (
+            {(coop ? state.coopResult === "lose" : !!winner) && LOSER_MEMES.length > 0 ? (
               <div className="mb-2">
                 {memeBroken ? (
                   <div className="text-6xl">😭</div>
@@ -634,10 +678,12 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
                 <div className="mt-1 font-display text-sm">{meme.caption}</div>
               </div>
             ) : (
-              <div className="text-5xl">{winner ? (winner.id === myId ? "🏆" : "😿") : "🤝"}</div>
+              <div className="text-5xl">{coop ? "🏆" : winner ? (winner.id === myId ? "🏆" : "😿") : "🤝"}</div>
             )}
             <h2 className="mt-2 font-display text-2xl">
-              {winner ? (winner.id === myId ? "You win!" : `${winner.name} wins!`) : "It's a tie!"}
+              {coop
+                ? coopWin ? "Demon defeated! 🎉 Team win!" : "The demon wins 😈"
+                : winner ? (winner.id === myId ? "You win!" : `${winner.name} wins!`) : "It's a tie!"}
             </h2>
             <ul className="my-4 space-y-1 text-sm">
               {[...state.players].sort((a, b) => b.kills - a.kills).map((p) => (
@@ -646,7 +692,7 @@ function Arena({ state, myId }: { state: MilitiaState; myId: string }) {
                     <span className="mr-2 inline-block h-3 w-3 rounded-full align-middle" style={{ background: p.color }} />
                     {p.id === myId ? "You" : p.name}
                   </span>
-                  <span>{p.kills} kills · {p.deaths} deaths</span>
+                  <span>{coop ? `${p.kills} damage` : `${p.kills} kills`} · {p.deaths} deaths</span>
                 </li>
               ))}
             </ul>

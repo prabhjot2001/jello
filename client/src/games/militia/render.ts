@@ -6,6 +6,7 @@ import { weaponDef } from "./weapons";
 
 import { SKIN_COLORS } from "./skins";
 import { LAYERS, PROPS } from "./scenery";
+import type { BossView } from "./engine";
 export { SKIN_COLORS };
 
 export interface Camera {
@@ -211,6 +212,176 @@ function background(ctx: CanvasRenderingContext2D, w: MilitiaWorld, cw: number, 
     ctx.fill();
     ctx.globalAlpha = 1;
   }
+}
+
+function drawDemon(ctx: CanvasRenderingContext2D, b: BossView, t: number) {
+  const d = b.demon;
+  const r = d.r;
+  ctx.save();
+  ctx.translate(b.x, b.y + Math.sin(t * 2.2) * 5);
+  if (b.face < 0) ctx.scale(-1, 1);
+  const img = sticker(`/stickers/militia/demons/${d.id}.png`);
+  if (b.dash) {
+    ctx.fillStyle = "rgba(255,60,90,.25)";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // shadow glow
+  const g = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.7);
+  g.addColorStop(0, `${d.accent}66`);
+  g.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 1.7, 0, Math.PI * 2);
+  ctx.fill();
+  if (img) {
+    const hh = r * 2.6;
+    const ww = (img.naturalWidth / img.naturalHeight) * hh;
+    ctx.drawImage(img, -ww / 2, -hh / 2, ww, hh);
+  } else {
+    // wings
+    ctx.fillStyle = d.color;
+    for (const s of [-1, 1]) {
+      const flap = Math.sin(t * 7) * 0.25;
+      ctx.beginPath();
+      ctx.moveTo(s * r * 0.5, -r * 0.1);
+      ctx.quadraticCurveTo(s * r * 1.9, -r * (0.9 + flap), s * r * 1.6, r * 0.5);
+      ctx.quadraticCurveTo(s * r * 1.1, r * 0.1, s * r * 0.5, r * 0.3);
+      ctx.fill();
+    }
+    // horns
+    ctx.fillStyle = d.accent;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * r * 0.35, -r * 0.8);
+      ctx.lineTo(s * r * 0.75, -r * 1.5);
+      ctx.lineTo(s * r * 0.8, -r * 0.6);
+      ctx.fill();
+    }
+    // body
+    ctx.fillStyle = d.color;
+    ctx.strokeStyle = "#1a1030";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(0, 0, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // eyes
+    ctx.fillStyle = d.accent;
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.ellipse(s * r * 0.38, -r * 0.15, r * 0.2, r * 0.13, s * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "#1a1030";
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.arc(s * r * 0.4 + r * 0.05, -r * 0.15, r * 0.06, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // mouth + fangs
+    ctx.fillStyle = "#1a1030";
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.38, r * 0.45, r * 0.22, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    for (const s of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(s * r * 0.25, r * 0.25);
+      ctx.lineTo(s * r * 0.35, r * 0.5);
+      ctx.lineTo(s * r * 0.12, r * 0.3);
+      ctx.fill();
+    }
+  }
+  if (b.flash > 0) {
+    ctx.globalAlpha = b.flash * 5;
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+function drawBossFx(ctx: CanvasRenderingContext2D, w: MilitiaWorld, t: number) {
+  const fx = w.fx;
+  // warnings
+  for (const te of fx.teles) {
+    const k = (fx.time - te.from) / (te.until - te.from);
+    ctx.globalAlpha = 0.25 + 0.35 * Math.abs(Math.sin(t * 16));
+    ctx.strokeStyle = te.color;
+    ctx.fillStyle = te.color;
+    if (te.kind === "line") {
+      ctx.lineWidth = 3 + k * 8;
+      ctx.beginPath();
+      ctx.moveTo(te.x, te.y);
+      ctx.lineTo(te.x2, te.y2);
+      ctx.stroke();
+    } else if (te.kind === "ring") {
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(te.x, te.y, te.r * (0.5 + k), 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.fillRect(te.x - 10, 0, 20, w.map.h);
+      ctx.globalAlpha *= 1.4;
+      ctx.font = "bold 22px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("⚠", te.x, 60 + k * 30);
+    }
+  }
+  ctx.globalAlpha = 1;
+  // beams
+  for (const b of fx.beams) {
+    const len = 1800;
+    ctx.save();
+    ctx.translate(b.x, b.y);
+    ctx.rotate(b.a);
+    ctx.fillStyle = `${b.color}55`;
+    ctx.fillRect(0, -26, len, 52);
+    ctx.fillStyle = b.color;
+    ctx.fillRect(0, -9, len, 18);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, -3, len, 6);
+    ctx.restore();
+  }
+  // shots
+  for (const s of fx.shots) {
+    ctx.fillStyle = `${s.color}55`;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = s.color;
+    ctx.beginPath();
+    ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.beginPath();
+    ctx.arc(s.x - s.r * 0.25, s.y - s.r * 0.25, s.r * 0.35, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** top-of-screen demon health bar (partner mode) */
+export function drawBossBar(ctx: CanvasRenderingContext2D, w: MilitiaWorld, cw: number) {
+  const b = w.boss;
+  if (!b) return;
+  const bw = Math.min(520, cw - 40);
+  const x = (cw - bw) / 2;
+  const y = 44;
+  ctx.fillStyle = "rgba(20,10,35,.75)";
+  ctx.fillRect(x - 4, y - 4, bw + 8, 30);
+  ctx.fillStyle = "#3a2650";
+  ctx.fillRect(x, y, bw, 14);
+  const k = Math.max(0, b.hp / b.max);
+  ctx.fillStyle = k > 0.5 ? b.demon.accent : "#ff5470";
+  ctx.fillRect(x, y, bw * k, 14);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 12px system-ui, sans-serif";
+  ctx.fillText(`${b.demon.emoji} ${b.demon.name}  ${Math.ceil(b.hp)} / ${b.max}${k < 0.5 ? "  🔥 ENRAGED" : ""}`, cw / 2, y + 24);
 }
 
 function drawCat(ctx: CanvasRenderingContext2D, x: number, y: number, color: string, aim: number, weapon: string, jet: boolean, label: string, hp: number, me: boolean, vx: number, grounded: boolean, t: number, quad: boolean, spin: number, showTag = true) {
@@ -569,6 +740,10 @@ export function drawWorld(ctx: CanvasRenderingContext2D, w: MilitiaWorld, cw: nu
     ctx.fillText(f.text, f.x, f.y);
   }
   ctx.globalAlpha = 1;
+  if (w.boss && w.boss.hp > 0) {
+    drawDemon(ctx, w.boss, t);
+    drawBossFx(ctx, w, t);
+  }
   drawProps(ctx, w.map.id, cam.x, true);
   ctx.restore();
 
@@ -592,6 +767,7 @@ export interface HudInfo {
   myId: string;
   timeLeft: number;
   target: number;
+  coop?: boolean;
   feed: { text: string; at: number }[];
   respawnIn: number;
   touch: boolean;
@@ -614,7 +790,7 @@ export function drawHud(ctx: CanvasRenderingContext2D, w: MilitiaWorld, cw: numb
     ctx.fillStyle = "#fff";
     ctx.fillText(`${p.id === hud.myId ? "You" : p.name}`.slice(0, 12), 22, y + 14);
     ctx.textAlign = "right";
-    ctx.fillText(`${p.kills}/${hud.target}`, 174, y + 14);
+    ctx.fillText(hud.coop ? `${p.kills} dmg` : `${p.kills}/${hud.target}`, 174, y + 14);
     ctx.textAlign = "left";
   });
   // timer

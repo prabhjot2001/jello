@@ -3,6 +3,9 @@ import { mapDef, type MilitiaMapDef, type Rect } from "./maps";
 import type { MSound } from "./synth";
 import { healthItem } from "./items";
 import { weaponDef, WEAPONS } from "./weapons";
+import { BossBrain, BossFx } from "./boss";
+import { demonFor, type DemonDef } from "./demons";
+import type { BossEvent, BossSnap } from "@/types";
 
 export const PW = 26;
 export const PH = 40;
@@ -70,6 +73,10 @@ export interface WorldHooks {
   hit: (victim: string, dmg: number, w: string) => void;
   pickup: (crateId: number) => void;
   hazard: () => void;
+  /** partner mode: the demon touched me */
+  bossDamage: (dmg: number) => void;
+  bossEvent: (ev: BossEvent) => void;
+  bossSnap: (s: BossSnap) => void;
   /** x,y = where it happened (for distance and stereo); omit for your own sounds */
   sfx: (name: MSound, x?: number, y?: number) => void;
   jet: (on: boolean) => void;
@@ -77,6 +84,20 @@ export interface WorldHooks {
 
 const overlap = (ax: number, ay: number, aw: number, ah: number, r: Rect) =>
   ax < r[0] + r[2] && ax + aw > r[0] && ay < r[1] + r[3] && ay + ah > r[1];
+
+export interface BossView {
+  demon: DemonDef;
+  x: number;
+  y: number;
+  /** last snapshot (non-hosts) */
+  sx: number;
+  sy: number;
+  face: number;
+  dash: boolean;
+  hp: number;
+  max: number;
+  flash: number;
+}
 
 export class MilitiaWorld {
   map: MilitiaMapDef;
@@ -106,6 +127,14 @@ export class MilitiaWorld {
   quad = 0;
   spin = 0;
   onIce = false;
+  /** partner mode */
+  coop = false;
+  boss: BossView | null = null;
+  fx = new BossFx();
+  brain: BossBrain | null = null;
+  slowT = 0;
+  private contactCd = 0;
+  private bossSendT = 0;
   floaters: Floater[] = [];
   private portalCd = 0;
   private padCd = 0;
@@ -127,6 +156,94 @@ export class MilitiaWorld {
     this.myId = myId;
     this.hooks = hooks;
     this.refill();
+  }
+
+  /** partner mode: set up the demon. host = this client runs its AI */
+  setBoss(kind: string, hp: number, max: number, host: boolean) {
+    this.coop = true;
+    const demon = demonFor(kind);
+    if (!this.boss) {
+      const cx = this.map.w / 2;
+      this.boss = { demon, x: cx, y: Math.max(160, this.map.h * 0.28), sx: cx, sy: Math.max(160, this.map.h * 0.28), face: 1, dash: false, hp, max, flash: 0 };
+    }
+    this.boss.hp = hp;
+    this.boss.max = max;
+    if (host && !this.brain) this.brain = new BossBrain(demon, this.boss.x, this.boss.y);
+    if (!host) this.brain = null;
+  }
+
+  onBossSnap(s: BossSnap) {
+    if (!this.boss) return;
+    this.boss.sx = s.x;
+    this.boss.sy = s.y;
+    this.boss.face = s.face;
+    this.boss.dash = s.dash;
+  }
+
+  onBossEvent(ev: BossEvent) {
+    if (!this.boss) return;
+    this.fx.run(ev, this.boss.demon, this.map.w, this.map.h);
+  }
+
+  private stepBoss(dt: number, playing: boolean) {
+    const b = this.boss;
+    if (!b) return;
+    b.flash = Math.max(0, b.flash - dt);
+    if (this.brain && playing && b.hp > 0) {
+      const targets: { x: number; y: number }[] = [];
+      if (this.alive) targets.push({ x: this.x, y: this.y });
+      for (const p of this.peers.values()) if (p.alive) targets.push({ x: p.rx, y: p.ry });
+      this.brain.step(
+        dt, targets, b.hp / b.max,
+        (ev) => {
+          this.hooks.bossEvent(ev);
+          this.fx.run(ev, b.demon, this.map.w, this.map.h);
+        },
+        this.map.w, this.map.h,
+      );
+      b.x = this.brain.x;
+      b.y = this.brain.y;
+      b.face = this.brain.face;
+      b.dash = this.brain.dash;
+      this.bossSendT -= dt;
+      if (this.bossSendT <= 0) {
+        this.bossSendT = 0.05;
+        this.hooks.bossSnap({ x: b.x, y: b.y, face: b.face, dash: b.dash });
+      }
+    } else if (!this.brain) {
+      const dist = Math.hypot(b.sx - b.x, b.sy - b.y);
+      if (dist > 450) {
+        b.x = b.sx;
+        b.y = b.sy;
+      } else {
+        const k = Math.min(1, dt * 14);
+        b.x += (b.sx - b.x) * k;
+        b.y += (b.sy - b.y) * k;
+      }
+    }
+    if (playing && b.hp > 0) {
+      this.fx.update(dt, {
+        solid: (x, y) => !!this.solidsHit(x - 1, y - 1, 2, 2),
+        me: { x: this.x, y: this.y, alive: this.alive },
+        mapW: this.map.w,
+        mapH: this.map.h,
+        hurt: (dmg, slow) => this.bossHurt(dmg, slow),
+      });
+      // touching the demon hurts
+      this.contactCd -= dt;
+      if (this.alive && this.contactCd <= 0 && Math.hypot(this.x - b.x, this.y - b.y) < b.demon.r + 16) {
+        this.contactCd = 0.7;
+        this.bossHurt(b.dash ? 28 : 14, 0);
+        const n = Math.hypot(this.x - b.x, this.y - b.y) || 1;
+        this.vx += ((this.x - b.x) / n) * 520;
+        this.vy += ((this.y - b.y) / n) * 420 - 160;
+      }
+    } else this.fx.clear();
+  }
+
+  private bossHurt(dmg: number, slow: number) {
+    if (slow > 0) this.slowT = Math.max(this.slowT, slow);
+    this.hooks.bossDamage(dmg);
   }
 
   get weapon() {
@@ -287,7 +404,9 @@ export class MilitiaWorld {
       f.y -= 40 * dt;
     });
     this.floaters = this.floaters.filter((f) => f.life > 0);
+    this.slowT = Math.max(0, this.slowT - dt);
     this.updatePeers(dt);
+    this.stepBoss(dt, playing);
     this.updateProj(dt);
     this.updateParts(dt);
     this.askCrates(dt);
@@ -301,7 +420,7 @@ export class MilitiaWorld {
     const g = GRAVITY * this.map.gravity;
 
     // horizontal movement
-    const target = input.move * RUN;
+    const target = input.move * RUN * (this.slowT > 0 ? 0.45 : 1);
     const accel = this.onIce && this.grounded ? 420 : this.grounded ? 3000 : 1700;
     if (this.vx < target) this.vx = Math.min(target, this.vx + accel * dt);
     else if (this.vx > target) this.vx = Math.max(target, this.vx - accel * dt);
@@ -532,7 +651,16 @@ export class MilitiaWorld {
           else this.sparks(p.x, p.y);
           break;
         }
-        if (p.mine) {
+        if (p.mine && this.boss && this.boss.hp > 0 && Math.hypot(p.x - this.boss.x, p.y - this.boss.y) < this.boss.demon.r + 5) {
+          if (d.splash) this.explode(p, p.x, p.y);
+          else {
+            this.dealBoss(p.dmg, p.w);
+            this.sparks(p.x, p.y);
+          }
+          dead = true;
+          break;
+        }
+        if (p.mine && !this.coop) {
           for (const peer of this.peers.values()) {
             if (!peer.alive) continue;
             if (Math.abs(p.x - peer.rx) < PW / 2 + 5 && Math.abs(p.y - peer.ry) < PH / 2 + 5) {
@@ -554,6 +682,16 @@ export class MilitiaWorld {
       if (!dead) keep.push(p);
     }
     this.proj = keep;
+  }
+
+  private dealBoss(dmg: number, w: string) {
+    const b = this.boss;
+    if (!b) return;
+    const total = Math.round(dmg * (this.quad > 0 ? 2 : 1));
+    this.hooks.hit("boss", total, w);
+    this.hooks.sfx("hitMark");
+    b.flash = 0.12;
+    this.floaters.push({ x: b.x + (Math.random() - 0.5) * 50, y: b.y - b.demon.r, text: `-${total}`, color: this.quad > 0 ? "#c9a7ff" : "#fff", life: 0.7 });
   }
 
   private deal(peer: Peer, dmg: number, w: string) {
@@ -599,7 +737,12 @@ export class MilitiaWorld {
         this.vy += (dy / n) * k - 120;
       }
     }
-    if (p.mine) {
+    if (p.mine && this.boss && this.boss.hp > 0) {
+      const dist = Math.hypot(this.boss.x - x, this.boss.y - y);
+      const reach = d.splash + this.boss.demon.r;
+      if (dist < reach) this.dealBoss(Math.max(10, Math.round(d.dmg * (1 - dist / reach * 0.7))), p.w);
+    }
+    if (p.mine && !this.coop) {
       for (const peer of this.peers.values()) {
         if (!peer.alive) continue;
         const dist = Math.hypot(peer.rx - x, peer.ry - y);

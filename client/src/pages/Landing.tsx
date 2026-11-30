@@ -84,9 +84,9 @@ export default function Landing() {
             <Sticker src={"sticker_030.png"} fallback={"😸"} size={76} />
           </span>
         </h1>
-        {/* <p className="max-w-md text-lg text-muted-foreground">
+        <p className="max-w-md text-lg text-muted-foreground">
           Far away, but not too far… 💗
-        </p> */}
+        </p>
         <Button
           size="lg"
           className="mt-2 h-14 rounded-full px-8 font-display text-lg"

@@ -51,3 +51,8 @@ Props already wired for `jurassic`: volcano, palm, dino1, dino2, fern, egg. For 
 ## Cat Bomber 💣 (new game)
 Optional stickers in `client/public/stickers/bomber/`: `cat-0.png…` (falls back to militia cat stickers, then a drawn cat), `bomb.png`, `flame.png`, `block.png`, `wall.png`, `floor.png`, `items/bomb.png`, `items/fire.png`, `items/speed.png`, `items/shield.png`.
 Songs (`chatpate gaane`) and loser memes are shared with Cat Militia.
+
+## Partner mode 🤝 (co-op vs demon)
+Tick "Partner mode" in the Cat Militia lobby: nobody can hurt each other, every map has its own demon (`demons.ts`: `MAP_DEMON` + `DEMONS`, edit stats/moves freely). If both players are dead at the same time or the timer ends, the demon wins.
+Optional demon stickers: `client/public/stickers/militia/demons/<id>.png` (transparent PNG, facing right). ids: shadow-imp, gargoyle, web-widow, void-eye, neon-phantom, storm-djinn, sugar-fiend, lava-rex, thorn-queen, frost-wraith. Missing file = drawn demon.
+Boss HP lives on the server (`max: 8000 + 4000 * players` in `server/src/games/militia.ts`), change it there if it is too easy or too hard.
