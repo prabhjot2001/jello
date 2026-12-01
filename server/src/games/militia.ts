@@ -24,6 +24,9 @@ export const MILITIA_MAPS: MapSpec[] = [
   { id: "candy", name: "Candy Factory", emoji: "🍭", spawns: 6, crates: ["shotgun", "smg", "rocket", "flame", "minigun", "grenade", "health", "quad"], boss: "sugar-fiend" },
   { id: "jurassic", name: "Jurassic Park", emoji: "🦖", spawns: 6, crates: ["minigun", "rocket", "sniper", "shotgun", "grenade", "flame", "health", "quad"], boss: "lava-rex" },
   { id: "valley", name: "Flower Valley", emoji: "🌸", spawns: 6, crates: ["sniper", "rocket", "smg", "shotgun", "flame", "grenade", "health", "quad"], boss: "thorn-queen" },
+  { id: "dalal", name: "RBI", emoji: "📈", spawns: 6, crates: ["sniper", "rocket", "shotgun", "minigun", "smg", "grenade", "health", "quad"], boss: "bhagoda-baron" },
+  { id: "highway", name: "Highway & Petrol Pump", emoji: "⛽", spawns: 6, crates: ["rocket", "minigun", "sniper", "shotgun", "flame", "grenade", "health", "quad"], boss: "petrol-rakshas" },
+  { id: "school", name: "Exam Hall", emoji: "📝", spawns: 6, crates: ["sniper", "rocket", "smg", "shotgun", "flame", "grenade", "health", "quad"], boss: "paper-leak-pandit" },
   { id: "peak", name: "Frozen Peak", emoji: "🏔️", spawns: 6, crates: ["sniper", "rocket", "shotgun", "smg", "minigun", "grenade", "health", "quad"], boss: "frost-wraith" },
 ];
 

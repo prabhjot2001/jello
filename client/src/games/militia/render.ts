@@ -94,7 +94,7 @@ function background(ctx: CanvasRenderingContext2D, w: MilitiaWorld, cw: number, 
     ctx.globalAlpha = 1;
   }
   // soft clouds on bright maps
-  if (d === "city" || d === "roofs" || d === "islands" || d === "candy" || d === "ice" || d === "valley") {
+  if (d === "city" || d === "roofs" || d === "islands" || d === "candy" || d === "ice" || d === "valley" || d === "finance") {
     ctx.fillStyle = "#fff";
     ctx.globalAlpha = 0.55;
     for (let i = 0; i < 7; i++) {
@@ -146,6 +146,52 @@ function background(ctx: CanvasRenderingContext2D, w: MilitiaWorld, cw: number, 
         ctx.fill();
       }
     }, 12, 210);
+  } else if (d === "finance") {
+    // skyscraper bars with a rising chart line
+    layer(0.2, "#7fc79a", 0.55, (x, i) => {
+      const bh = 160 + ((i * 53) % 220);
+      ctx.fillRect(x + 10, ch - bh, 60, bh);
+      ctx.fillStyle = "rgba(255,255,255,.35)";
+      for (let k = 0; k < bh - 20; k += 26) ctx.fillRect(x + 20, ch - bh + 12 + k, 12, 10);
+      ctx.fillStyle = "#7fc79a";
+    }, 14, 120);
+    layer(0.4, "#2f9e63", 0.8, (x, i) => {
+      ctx.beginPath();
+      ctx.moveTo(x, ch - 60 - i * 12);
+      ctx.lineTo(x + 140, ch - 100 - i * 12 - ((i * 37) % 50));
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#2f9e63";
+      ctx.stroke();
+    }, 10, 140);
+  } else if (d === "road") {
+    layer(0.15, "#e8a95b", 0.6, (x, i) => {
+      ctx.fillRect(x + 20, ch - 150 - ((i * 31) % 80), 90, 150 + ((i * 31) % 80));
+      ctx.fillRect(x + 4, ch - 160 - ((i * 31) % 80), 122, 14);
+    }, 12, 220);
+    layer(0.35, "#5b5b66", 0.8, (x) => {
+      ctx.fillRect(x + 30, ch - 210, 8, 210);
+      ctx.fillRect(x + 12, ch - 214, 46, 8);
+      ctx.fillStyle = "#ffe08a";
+      ctx.beginPath();
+      ctx.arc(x + 14, ch - 202, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#5b5b66";
+    }, 14, 300);
+  } else if (d === "school") {
+    layer(0.15, "#e7c9a0", 0.7, (x, i) => {
+      ctx.fillRect(x + 10, ch - 300, 150, 190);
+      ctx.fillStyle = "#2f6f4f";
+      ctx.fillRect(x + 20, ch - 290, 130, 120);
+      ctx.fillStyle = "rgba(255,255,255,.8)";
+      ctx.font = "bold 16px system-ui, sans-serif";
+      ctx.fillText(["A+B=C", "E=mc²", "PAPER?", "2+2=5"][i % 4], x + 34, ch - 225);
+      ctx.fillStyle = "#e7c9a0";
+    }, 10, 300);
+    layer(0.35, "#c9a06a", 0.7, (x, i) => {
+      ctx.fillRect(x + 10, ch - 90 - ((i * 17) % 30), 110, 14);
+      ctx.fillRect(x + 20, ch - 76 - ((i * 17) % 30), 8, 76 + ((i * 17) % 30));
+      ctx.fillRect(x + 100, ch - 76 - ((i * 17) % 30), 8, 76 + ((i * 17) % 30));
+    }, 12, 230);
   } else if (d === "valley") {
     layer(0.15, "#a8dba0", 0.8, (x, i) => {
       ctx.beginPath();
@@ -548,6 +594,15 @@ export function drawWorld(ctx: CanvasRenderingContext2D, w: MilitiaWorld, cw: nu
       for (let k = 10; k < hw; k += 36) {
         ctx.beginPath();
         ctx.arc(x + k, y + 6, 4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (w.map.hazardKind === "ink") {
+      ctx.fillStyle = "#23236b";
+      ctx.fillRect(x, y, hw, hh);
+      ctx.fillStyle = "#4b4bd1";
+      for (let k = 0; k < hw; k += 34) {
+        ctx.beginPath();
+        ctx.arc(x + k + 14, y + 4 + 3 * Math.sin(t * 3 + k), 6, 0, Math.PI * 2);
         ctx.fill();
       }
     } else {

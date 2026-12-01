@@ -35,7 +35,7 @@ export const SONGS: Song[] = [
   { id: "sajan", title: "Sajan", vol: 0.8, speed: 1.10, startFrom: "", endAt: "" },
   { id: "soldier-soldier", title: "Soldier Soldier" },
   { id: "tera-naam-liya", title: "Tera Naam Liya" },
-  { id: "udaarian-2.0", title: "Udaarian - 2.0" },
+  { id: "udaarian", title: "Udaarian - 2.0" },
   { id: "HO-GAYI-TERI-BALLE-BALLE", title: "HO GAYI TERI BALLE BALLE" },
   { id: "Yeh-Ishq-Hai", title: "Yeh Ishq Hai" },
   { id: "Gale-Lag-Ja", title: "Gale Lag Ja" },

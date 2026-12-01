@@ -35,11 +35,15 @@ export const DEMONS: Record<string, DemonDef> = {
   "lava-rex": { id: "lava-rex", name: "Lava Rex", emoji: "🦖", power: "Meteor rain, charging stomps and fire rings", color: "#b45309", accent: "#f97316", shot: "#fb923c", r: 62, speed: 125, moves: ["rain", "dash", "ring", "dash", "fan"] },
   "thorn-queen": { id: "thorn-queen", name: "Thorn Queen", emoji: "🥀", power: "Thorn rings, petal rain and slowing vines", color: "#be185d", accent: "#86efac", shot: "#f9a8d4", r: 50, speed: 140, moves: ["ring", "rain", "web", "fan"] },
   "frost-wraith": { id: "frost-wraith", name: "Frost Wraith", emoji: "🥶", power: "Freezing orbs, ice laser and blinks", color: "#38bdf8", accent: "#e0f2fe", shot: "#bae6fd", r: 52, speed: 150, moves: ["web", "laser", "blink", "aimed"] },
+  "bhagoda-baron": { id: "bhagoda-baron", name: "Nirmala Tai", emoji: "🍾", power: "Escapes abroad (blinks), showers cash and bounces cheques", color: "#7c2d12", accent: "#facc15", shot: "#fde047", r: 52, speed: 150, moves: ["blink", "rain", "ring", "aimed", "blink"] },
+  "petrol-rakshas": { id: "petrol-rakshas", name: "Nitin Gadbadi", emoji: "⛽", power: "Charges like a runaway truck, fuel-jet laser and burning drops", color: "#b91c1c", accent: "#fb923c", shot: "#f97316", r: 60, speed: 130, moves: ["dash", "laser", "rain", "ring", "dash"] },
+  "paper-leak-pandit": { id: "paper-leak-pandit", name: "Paper Leak Pandit", emoji: "📄", power: "Paper darts, falling question papers and slowing ink", color: "#1d4ed8", accent: "#f8fafc", shot: "#e2e8f0", r: 50, speed: 145, moves: ["fan", "rain", "web", "aimed", "fan"] },
 };
 
 export const MAP_DEMON: Record<string, string> = {
   alley: "shadow-imp", roofs: "gargoyle", cave: "web-widow", station: "void-eye", docks: "neon-phantom",
   islands: "storm-djinn", candy: "sugar-fiend", jurassic: "lava-rex", valley: "thorn-queen", peak: "frost-wraith",
+  dalal: "bhagoda-baron", highway: "petrol-rakshas", school: "paper-leak-pandit",
 };
 
 export const demonFor = (kind: string): DemonDef => DEMONS[kind] ?? DEMONS["shadow-imp"];

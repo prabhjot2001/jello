@@ -56,3 +56,8 @@ Songs (`chatpate gaane`) and loser memes are shared with Cat Militia.
 Tick "Partner mode" in the Cat Militia lobby: nobody can hurt each other, every map has its own demon (`demons.ts`: `MAP_DEMON` + `DEMONS`, edit stats/moves freely). If both players are dead at the same time or the timer ends, the demon wins.
 Optional demon stickers: `client/public/stickers/militia/demons/<id>.png` (transparent PNG, facing right). ids: shadow-imp, gargoyle, web-widow, void-eye, neon-phantom, storm-djinn, sugar-fiend, lava-rex, thorn-queen, frost-wraith. Missing file = drawn demon.
 Boss HP lives on the server (`max: 8000 + 4000 * players` in `server/src/games/militia.ts`), change it there if it is too easy or too hard.
+
+## Maps: Dalal Street 📈, Highway & Petrol Pump ⛽, Exam Hall 📝
+mapIds `dalal`, `highway`, `school`. Their partner-mode demons (stickers in `stickers/militia/demons/`): `bhagoda-baron` (absconding tycoon, blinks away + cash rain), `petrol-rakshas` (truck charge, fuel laser, burning drops), `paper-leak-pandit` (paper darts, falling question papers, slowing ink). Rename/edit them in `demons.ts`.
+Hazards: red market-crash floor (dalal), burning petrol spill (highway), ink pools (school).
+Prop stickers in `bg/<mapId>/props/`: dalal → bull, bear, chart, cash · highway → truck, petrol-pump, billboard, auto · school → blackboard, desk, books (all `.png`, listed in `scenery.ts`).

@@ -54,6 +54,25 @@ export const PROPS: Record<string, Prop[]> = {
     { file: "fern.png", x: 1950, y: 1200, h: 120, front: true },
     { file: "egg.png", x: 3000, y: 1200, h: 70 },
   ],
+  dalal: [
+    { file: "bull.png", x: 1500, y: 1200, h: 360 },
+    { file: "bear.png", x: 2600, y: 1200, h: 300, flip: true },
+    { file: "chart.png", x: 700, y: 900, h: 260, par: 0.9 },
+    { file: "cash.png", x: 1300, y: 1000, h: 80, front: true },
+  ],
+  highway: [
+    { file: "truck.png", x: 470, y: 1070, h: 200 },
+    { file: "truck.png", x: 2930, y: 1070, h: 200, flip: true },
+    { file: "petrol-pump.png", x: 1700, y: 1200, h: 300 },
+    { file: "billboard.png", x: 1700, y: 520, h: 220 },
+    { file: "auto.png", x: 1000, y: 1200, h: 140, front: true },
+  ],
+  school: [
+    { file: "blackboard.png", x: 1400, y: 440, h: 300, par: 0.9 },
+    { file: "desk.png", x: 280, y: 1040, h: 90 },
+    { file: "desk.png", x: 2520, y: 1040, h: 90 },
+    { file: "books.png", x: 1400, y: 1000, h: 70, front: true },
+  ],
   valley: [
     { file: "cliff.png", x: 100, y: 1200, h: 520, par: 0.8 },
     { file: "cliff.png", x: 2700, y: 1200, h: 520, par: 0.8, flip: true },
